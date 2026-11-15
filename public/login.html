@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ProductManager | Acceso</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <main class="container">
+        <section class="card">
+            <h1>ProductManager</h1>
+            <p>Administra tus productos fácilmente.</p>
+
+            <div id="registerFields" style="display:none;">
+                <input type="text" id="name" placeholder="Nombre completo">
+            </div>
+
+            <input type="email" id="email" placeholder="Correo electrónico">
+            <input type="password" id="password" placeholder="Contraseña">
+
+            <button id="submitButton" onclick="submitForm()">Iniciar sesión</button>
+
+            <p id="message"></p>
+
+            <p>
+                <span id="toggleText">¿No tienes cuenta?</span>
+                <a href="#" onclick="toggleMode(event)" id="toggleLink">Regístrate</a>
+            </p>
+        </section>
+    </main>
+
+    <script>
+        let isRegister = false;
+
+        function toggleMode(event) {
+            event.preventDefault();
+            isRegister = !isRegister;
+
+            document.getElementById('registerFields').style.display =
+                isRegister ? 'block' : 'none';
+
+            document.getElementById('submitButton').textContent =
+                isRegister ? 'Registrarme' : 'Iniciar sesión';
+
+            document.getElementById('toggleText').textContent =
+                isRegister ? '¿Ya tienes cuenta?' : '¿No tienes cuenta?';
+
+            document.getElementById('toggleLink').textContent =
+                isRegister ? 'Inicia sesión' : 'Regístrate';
+
+            document.getElementById('message').textContent = '';
+        }
+
+        async function submitForm() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const name = document.getElementById('name').value;
+            const message = document.getElementById('message');
+
+            const endpoint = isRegister ? '/api/auth/register' : '/api/auth/login';
+
+            const body = isRegister
+                ? { name, email, password }
+                : { email, password };
+
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || 'Ocurrió un error');
+                }
+
+                if (isRegister) {
+                    message.textContent = 'Cuenta creada. Ahora inicia sesión.';
+                    message.style.color = 'green';
+                    toggleMode({ preventDefault: () => {} });
+                } else {
+                    localStorage.setItem('token', data.token);
+                    window.location.href = '/products.html';
+                }
+            } catch (error) {
+                message.textContent = error.message;
+                message.style.color = 'red';
+            }
+        }
+    </script>
+</body>
+</html>

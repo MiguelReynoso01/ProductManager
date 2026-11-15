@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ProductManager | Inventario</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <main class="container wide">
+        <header class="header">
+            <h1>Mis productos</h1>
+            <button class="secondary" onclick="logout()">Cerrar sesión</button>
+        </header>
+
+        <section class="card">
+            <h2 id="formTitle">Agregar producto</h2>
+
+            <input type="hidden" id="productId">
+            <input type="text" id="name" placeholder="Nombre del producto">
+            <input type="text" id="description" placeholder="Descripción">
+            <input type="number" id="price" placeholder="Precio" min="0" step="0.01">
+            <input type="number" id="stock" placeholder="Existencias" min="0">
+
+            <button onclick="saveProduct()">Guardar producto</button>
+            <button class="secondary" onclick="clearForm()">Limpiar</button>
+            <p id="message"></p>
+        </section>
+
+        <section class="card">
+            <h2>Inventario</h2>
+            <div id="productsList">Cargando productos...</div>
+        </section>
+    </main>
+
+    <script>
+        const token = localStorage.getItem('token');
+
+        if (!token) {
+            window.location.href = '/login.html';
+        }
+
+        async function apiRequest(url, options = {}) {
+            const response = await fetch(url, {
+                ...options,
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                    ...options.headers
+                }
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || 'Error en la solicitud');
+            }
+
+            return data;
+        }
+
+        async function loadProducts() {
+            try {
+                const products = await apiRequest('/api/products');
+                const list = document.getElementById('productsList');
+
+                if (products.length === 0) {
+                    list.textContent = 'Todavía no tienes productos registrados.';
+                    return;
+                }
+
+                list.innerHTML = '';
+
+                products.forEach(product => {
+                    const article = document.createElement('article');
+                    article.className = 'product';
+
+                    const title = document.createElement('h3');
+                    title.textContent = product.name;
+
+                    const description = document.createElement('p');
+                    description.textContent = product.description || 'Sin descripción';
+
+                    const details = document.createElement('p');
+                    details.textContent = `Precio: $${product.price} | Existencias: ${product.stock}`;
+
+                    const edit = document.createElement('button');
+                    edit.textContent = 'Editar';
+                    edit.onclick = () => editProduct(product);
+
+                    const remove = document.createElement('button');
+                    remove.textContent = 'Eliminar';
+                    remove.className = 'danger';
+                    remove.onclick = () => deleteProduct(product._id);
+
+                    article.append(title, description, details, edit, remove);
+                    list.appendChild(article);
+                });
+            } catch (error) {
+                document.getElementById('productsList').textContent = error.message;
+            }
+        }
+
+        async function saveProduct() {
+            const id = document.getElementById('productId').value;
+
+            const product = {
+                name: document.getElementById('name').value,
+                description: document.getElementById('description').value,
+                price: Number(document.getElementById('price').value),
+                stock: Number(document.getElementById('stock').value || 0)
+            };
+
+            try {
+                if (!product.name || document.getElementById('price').value === '') {
+                    throw new Error('Nombre y precio son obligatorios');
+                }
+
+                await apiRequest(id ? `/api/products/${id}` : '/api/products', {
+                    method: id ? 'PUT' : 'POST',
+                    body: JSON.stringify(product)
+                });
+
+                document.getElementById('message').textContent = 'Producto guardado correctamente.';
+                clearForm();
+                loadProducts();
+            } catch (error) {
+                document.getElementById('message').textContent = error.message;
+            }
+        }
+
+        function editProduct(product) {
+            document.getElementById('productId').value = product._id;
+            document.getElementById('name').value = product.name;
+            document.getElementById('description').value = product.description || '';
+            document.getElementById('price').value = product.price;
+            document.getElementById('stock').value = product.stock;
+            document.getElementById('formTitle').textContent = 'Editar producto';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function deleteProduct(id) {
+            if (!confirm('¿Seguro que deseas eliminar este producto?')) return;
+
+            try {
+                await apiRequest(`/api/products/${id}`, { method: 'DELETE' });
+                loadProducts();
+            } catch (error) {
+                alert(error.message);
+            }
+        }
+
+        function clearForm() {
+            document.getElementById('productId').value = '';
+            document.getElementById('name').value = '';
+            document.getElementById('description').value = '';
+            document.getElementById('price').value = '';
+            document.getElementById('stock').value = '';
+            document.getElementById('formTitle').textContent = 'Agregar producto';
+        }
+
+        function logout() {
+            localStorage.removeItem('token');
+            window.location.href = '/login.html';
+        }
+
+        loadProducts();
+    </script>
+</body>
+</html>
