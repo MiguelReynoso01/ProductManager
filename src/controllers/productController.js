@@ -1,35 +1,31 @@
 const Product = require('../models/Product');
+const validateProductInput = require('../validators/productValidator');
+
+const getProductFilter = user => (
+    user.role === 'admin' ? {} : { user: user.id }
+);
 
 // Obtener productos del usuario
-const getProducts = async (req, res) => {
+const getProducts = async (req, res, next) => {
     try {
-        const products = await Product.find({ user: req.user.id });
+        const products = await Product.find(getProductFilter(req.user));
 
         res.json(products);
     } catch (error) {
-        res.status(500).json({
-            message: 'Error al obtener productos',
-            error: error.message
-        });
+        next(error);
     }
 };
 
 // Crear producto
-const createProduct = async (req, res) => {
+const createProduct = async (req, res, next) => {
     try {
-        const { name, description, price, stock } = req.body;
-
-        if (!name || price === undefined) {
-            return res.status(400).json({
-                message: 'El nombre y el precio son obligatorios'
-            });
+        const { error, values } = validateProductInput(req.body);
+        if (error) {
+            return res.status(400).json({ message: error });
         }
 
         const product = await Product.create({
-            name,
-            description,
-            price,
-            stock,
+            ...values,
             user: req.user.id
         });
 
@@ -38,20 +34,22 @@ const createProduct = async (req, res) => {
             product
         });
     } catch (error) {
-        res.status(400).json({
-            message: 'Error al crear producto',
-            error: error.message
-        });
+        next(error);
     }
 };
 
 // Actualizar producto
-const updateProduct = async (req, res) => {
+const updateProduct = async (req, res, next) => {
     try {
+        const { error, values } = validateProductInput(req.body, { partial: true });
+        if (error) {
+            return res.status(400).json({ message: error });
+        }
+
         const product = await Product.findOneAndUpdate(
-            { _id: req.params.id, user: req.user.id },
-            req.body,
-            { new: true, runValidators: true }
+            { _id: req.params.id, ...getProductFilter(req.user) },
+            values,
+            { returnDocument: 'after', runValidators: true }
         );
 
         if (!product) {
@@ -65,19 +63,16 @@ const updateProduct = async (req, res) => {
             product
         });
     } catch (error) {
-        res.status(400).json({
-            message: 'Error al actualizar producto',
-            error: error.message
-        });
+        next(error);
     }
 };
 
 // Eliminar producto
-const deleteProduct = async (req, res) => {
+const deleteProduct = async (req, res, next) => {
     try {
         const product = await Product.findOneAndDelete({
             _id: req.params.id,
-            user: req.user.id
+            ...getProductFilter(req.user)
         });
 
         if (!product) {
@@ -90,10 +85,7 @@ const deleteProduct = async (req, res) => {
             message: 'Producto eliminado correctamente'
         });
     } catch (error) {
-        res.status(500).json({
-            message: 'Error al eliminar producto',
-            error: error.message
-        });
+        next(error);
     }
 };
 

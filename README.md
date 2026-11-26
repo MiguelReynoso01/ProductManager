@@ -97,9 +97,22 @@ Crear un archivo `.env` en la raíz del proyecto y configurar las siguientes var
 PORT=3000
 MONGO_URI=tu_uri_de_mongodb
 JWT_SECRET=tu_clave_secreta
+CORS_ORIGINS=https://tu-frontend.example
 ```
 
 Sustituir los valores de ejemplo por la configuración correspondiente. No compartir ni subir el archivo `.env` al repositorio.
+`CORS_ORIGINS` es una lista opcional de orígenes permitidos, separada por comas. Si el frontend se sirve desde este mismo servidor, puede dejarse vacía; no se habilitan orígenes cruzados por defecto.
+
+Los registros públicos siempre reciben el rol `user`; el campo `role` enviado por el cliente se ignora. No hay cuentas ni credenciales administrativas predeterminadas. Para designar al primer administrador, registre primero su cuenta normal y, mediante una sesión autorizada de MongoDB Atlas, actualice explícitamente el rol de esa cuenta:
+
+```javascript
+db.users.updateOne(
+  { email: "correo-del-administrador@example.com", role: "user" },
+  { $set: { role: "admin" } }
+)
+```
+
+Confirme que `matchedCount` sea `1` y limite el acceso a la base de datos a operadores confiables. El rol se consulta desde MongoDB en cada solicitud autenticada, por lo que un cambio de rol tiene efecto en las solicitudes siguientes.
 
 ## 6. Ejecución
 

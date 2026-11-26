@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 
 const authMiddleware = require('../middleware/authMiddleware');
+const authorizeRoles = require('../middleware/authorizeRoles');
 
 const {
     getProducts,
@@ -11,7 +12,7 @@ const {
 } = require('../controllers/productController');
 
 // Todas las rutas requieren autenticación
-router.use(authMiddleware);
+router.use(authMiddleware, authorizeRoles('user', 'admin'));
 
 router.get('/', getProducts);
 router.post('/', createProduct);
