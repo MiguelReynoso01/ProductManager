@@ -156,7 +156,18 @@ El proyecto cuenta con pruebas para validar el registro e inicio de sesión, as�
 | PUT | `/api/products/:id` | Actualizar producto |
 | DELETE | `/api/products/:id` | Eliminar producto |
 
-Las rutas de productos requieren un token JWT válido.
+Las rutas de productos requieren un token JWT válido. `GET /api/products` acepta `page` (predeterminado `1`) y `limit` (predeterminado `10`, máximo `100`), además de filtros combinables:
+
+| Parámetro | Uso |
+|---|---|
+| `name` | Búsqueda parcial, sin distinguir mayúsculas/minúsculas |
+| `minPrice`, `maxPrice` | Rango inclusivo de precio |
+| `stock` | Existencias exactas |
+| `minStock`, `maxStock` | Rango inclusivo de existencias |
+
+Ejemplo: `/api/products?name=laptop&minPrice=100&maxPrice=900&minStock=1&page=2&limit=5`.
+
+La respuesta incluye `results`, `page`, `limit`, `totalRecords` y `totalPages`. Los usuarios solo consultan resultados propios; los administradores consultan todos. Los mismos filtros y la paginación se aplican respetando ese alcance.
 
 ## 9. Integración continua
 

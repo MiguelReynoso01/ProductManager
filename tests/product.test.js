@@ -9,6 +9,18 @@ let mongoServer;
 let app;
 let token;
 
+const createProducts = async (products, email = 'prueba@test.com') => {
+    const owner = await User.findOne({ email });
+    return Product.insertMany(products.map(product => ({
+        ...product,
+        user: owner._id
+    })));
+};
+
+const queryProducts = query => request(app)
+    .get(`/api/products${query}`)
+    .set('Authorization', `Bearer ${token}`);
+
 beforeAll(async () => {
     process.env.JWT_SECRET = 'clave_de_prueba_productmanager';
     process.env.CORS_ORIGINS = 'https://trusted.example';
@@ -72,7 +84,169 @@ describe('Pruebas de productos', () => {
             .set('Authorization', `Bearer ${token}`);
 
         expect(response.statusCode).toBe(200);
-        expect(Array.isArray(response.body)).toBe(true);
+        expect(Array.isArray(response.body.results)).toBe(true);
+        expect(response.body.page).toBe(1);
+        expect(response.body.limit).toBe(10);
+        expect(response.body.totalRecords).toBe(0);
+        expect(response.body.totalPages).toBe(0);
+    });
+
+    test('Debe buscar nombres parcialmente y sin distinguir mayúsculas', async () => {
+        await createProducts([
+            { name: 'Laptop Gamer', price: 500, stock: 3 },
+            { name: 'Funda para LAPTOP', price: 25, stock: 0 },
+            { name: 'Mouse', price: 50, stock: 8 }
+        ]);
+
+        const response = await queryProducts('?name=laptop');
+
+        expect(response.statusCode).toBe(200);
+        expect(response.body.results.map(product => product.name).sort()).toEqual([
+            'Funda para LAPTOP',
+            'Laptop Gamer'
+        ]);
+        expect(response.body.totalRecords).toBe(2);
+    });
+
+    test('Debe filtrar precios por rango inclusivo', async () => {
+        await createProducts([
+            { name: 'Barato', price: 9, stock: 1 },
+            { name: 'Mínimo', price: 10, stock: 1 },
+            { name: 'Medio', price: 20, stock: 1 },
+            { name: 'Máximo', price: 30, stock: 1 },
+            { name: 'Caro', price: 31, stock: 1 }
+        ]);
+
+        const response = await queryProducts('?minPrice=10&maxPrice=30');
+
+        expect(response.body.results.map(product => product.name).sort()).toEqual([
+            'Medio',
+            'Máximo',
+            'Mínimo'
+        ]);
+        expect(response.body.totalRecords).toBe(3);
+    });
+
+    test('Debe filtrar existencias exactas y por rango', async () => {
+        await createProducts([
+            { name: 'Sin stock', price: 10, stock: 0 },
+            { name: 'Pocas', price: 20, stock: 2 },
+            { name: 'Varias', price: 30, stock: 5 },
+            { name: 'Muchas', price: 40, stock: 9 }
+        ]);
+
+        const exact = await queryProducts('?stock=0');
+        const range = await queryProducts('?minStock=2&maxStock=5');
+
+        expect(exact.body.results.map(product => product.stock)).toEqual([0]);
+        expect(range.body.results.map(product => product.stock).sort()).toEqual([2, 5]);
+    });
+
+    test('Debe combinar filtros de nombre, precio y existencias', async () => {
+        await createProducts([
+            { name: 'Laptop Pro', price: 900, stock: 4 },
+            { name: 'Laptop Air', price: 1200, stock: 4 },
+            { name: 'Laptop Mini', price: 900, stock: 0 },
+            { name: 'Tablet Pro', price: 900, stock: 4 }
+        ]);
+
+        const response = await queryProducts(
+            '?name=laptop&minPrice=800&maxPrice=1000&minStock=1'
+        );
+
+        expect(response.body.results.map(product => product.name)).toEqual(['Laptop Pro']);
+        expect(response.body.totalRecords).toBe(1);
+    });
+
+    test('Debe paginar resultados con límites y metadatos correctos', async () => {
+        await createProducts(Array.from({ length: 12 }, (_, index) => ({
+            name: `Producto ${index + 1}`,
+            price: index + 1,
+            stock: index
+        })));
+
+        const firstPage = await queryProducts('?page=1&limit=10');
+        const secondPage = await queryProducts('?page=2&limit=10');
+
+        expect(firstPage.body.results).toHaveLength(10);
+        expect(firstPage.body.page).toBe(1);
+        expect(firstPage.body.limit).toBe(10);
+        expect(firstPage.body.totalRecords).toBe(12);
+        expect(firstPage.body.totalPages).toBe(2);
+        expect(secondPage.body.results).toHaveLength(2);
+        expect(secondPage.body.page).toBe(2);
+        expect(new Set([
+            ...firstPage.body.results.map(product => product._id),
+            ...secondPage.body.results.map(product => product._id)
+        ]).size).toBe(12);
+    });
+
+    test.each([
+        '?page=0',
+        '?page=1.5',
+        '?limit=0',
+        '?limit=101',
+        '?minPrice=-1',
+        '?minPrice=20&maxPrice=10',
+        '?stock=2&minStock=1',
+        '?minStock=5&maxStock=2',
+        '?unknown=value'
+    ])('Debe rechazar parámetros de filtro/paginación inválidos: %s', async query => {
+        const response = await queryProducts(query);
+
+        expect(response.statusCode).toBe(400);
+        expect(response.body.message).toBeDefined();
+    });
+
+    test('Los filtros de usuario respetan propiedad y admin puede filtrar globalmente', async () => {
+        await createProducts([
+            { name: 'Visible propio', price: 10, stock: 1 }
+        ]);
+
+        const foreignRegistration = await request(app)
+            .post('/api/auth/register')
+            .send({
+                name: 'Segundo usuario',
+                email: 'filtro-ajeno@test.com',
+                password: '123456'
+            });
+        expect(foreignRegistration.statusCode).toBe(201);
+        const foreignLogin = await request(app)
+            .post('/api/auth/login')
+            .send({ email: 'filtro-ajeno@test.com', password: '123456' });
+        const foreignProduct = await request(app)
+            .post('/api/products')
+            .set('Authorization', `Bearer ${foreignLogin.body.token}`)
+            .send({ name: 'Solo ajeno', price: 50, stock: 2 });
+        const foreignProductId = foreignProduct.body.product._id;
+
+        const userResults = await queryProducts('?name=Solo%20ajeno');
+        expect(userResults.statusCode).toBe(200);
+        expect(userResults.body.results).toEqual([]);
+        expect(userResults.body.totalRecords).toBe(0);
+
+        await request(app)
+            .post('/api/auth/register')
+            .send({
+                name: 'Administrador',
+                email: 'admin-filtros@test.com',
+                password: '123456'
+            });
+        await User.updateOne(
+            { email: 'admin-filtros@test.com' },
+            { $set: { role: 'admin' } },
+            { runValidators: true }
+        );
+        const adminLogin = await request(app)
+            .post('/api/auth/login')
+            .send({ email: 'admin-filtros@test.com', password: '123456' });
+        const adminResults = await request(app)
+            .get('/api/products?name=Solo%20ajeno')
+            .set('Authorization', `Bearer ${adminLogin.body.token}`);
+
+        expect(adminResults.statusCode).toBe(200);
+        expect(adminResults.body.results.map(product => product._id)).toContain(foreignProductId);
+        expect(adminResults.body.totalRecords).toBe(1);
     });
 
     test('Debe impedir consultar productos sin autenticación', async () => {
@@ -110,7 +284,7 @@ describe('Pruebas de productos', () => {
         const secondUserList = await request(app)
             .get('/api/products')
             .set('Authorization', `Bearer ${secondToken}`);
-        expect(secondUserList.body).toEqual([]);
+        expect(secondUserList.body.results).toEqual([]);
 
         const deleteResponse = await request(app)
             .delete(`/api/products/${productId}`)
@@ -204,7 +378,7 @@ describe('Pruebas de productos', () => {
             .get('/api/products')
             .set('Authorization', `Bearer ${adminToken}`);
         expect(list.statusCode).toBe(200);
-        expect(list.body.some(product => product._id === productId)).toBe(true);
+        expect(list.body.results.some(product => product._id === productId)).toBe(true);
 
         const update = await request(app)
             .put(`/api/products/${productId}`)

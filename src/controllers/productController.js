@@ -1,5 +1,6 @@
 const Product = require('../models/Product');
 const validateProductInput = require('../validators/productValidator');
+const validateProductQuery = require('../validators/productQueryValidator');
 
 const getProductFilter = user => (
     user.role === 'admin' ? {} : { user: user.id }
@@ -8,9 +9,33 @@ const getProductFilter = user => (
 // Obtener productos del usuario
 const getProducts = async (req, res, next) => {
     try {
-        const products = await Product.find(getProductFilter(req.user));
+        const { error, values } = validateProductQuery(req.query);
+        if (error) {
+            return res.status(400).json({ message: error });
+        }
 
-        res.json(products);
+        const { page, limit, filter: queryFilter } = values;
+        const filter = {
+            ...getProductFilter(req.user),
+            ...queryFilter
+        };
+        const skip = (page - 1) * limit;
+        const [results, totalRecords] = await Promise.all([
+            Product.find(filter)
+                .sort({ createdAt: -1, _id: -1 })
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+            Product.countDocuments(filter)
+        ]);
+
+        res.json({
+            results,
+            page,
+            limit,
+            totalRecords,
+            totalPages: Math.ceil(totalRecords / limit)
+        });
     } catch (error) {
         next(error);
     }

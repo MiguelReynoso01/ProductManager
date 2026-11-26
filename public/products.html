@@ -30,11 +30,19 @@
         <section class="card">
             <h2>Inventario</h2>
             <div id="productsList">Cargando productos...</div>
+            <div id="pagination" class="pagination" hidden>
+                <button id="previousPage" class="secondary" onclick="changePage(-1)">Anterior</button>
+                <p id="paginationInfo"></p>
+                <button id="nextPage" class="secondary" onclick="changePage(1)">Siguiente</button>
+            </div>
         </section>
     </main>
 
     <script>
         const token = localStorage.getItem('token');
+        const pageLimit = 10;
+        let currentPage = 1;
+        let totalPages = 0;
 
         if (!token) {
             window.location.href = '/login.html';
@@ -59,19 +67,28 @@
             return data;
         }
 
-        async function loadProducts() {
+        async function loadProducts(page = currentPage) {
             try {
-                const products = await apiRequest('/api/products');
+                const data = await apiRequest(`/api/products?page=${page}&limit=${pageLimit}`);
                 const list = document.getElementById('productsList');
+                const pagination = document.getElementById('pagination');
 
-                if (products.length === 0) {
+                if (data.results.length === 0 && data.totalRecords > 0 && page > data.totalPages) {
+                    return loadProducts(data.totalPages);
+                }
+
+                currentPage = data.page;
+                totalPages = data.totalPages;
+
+                if (data.results.length === 0) {
                     list.textContent = 'Todavía no tienes productos registrados.';
+                    pagination.hidden = true;
                     return;
                 }
 
                 list.innerHTML = '';
 
-                products.forEach(product => {
+                data.results.forEach(product => {
                     const article = document.createElement('article');
                     article.className = 'product';
 
@@ -96,9 +113,19 @@
                     article.append(title, description, details, edit, remove);
                     list.appendChild(article);
                 });
+
+                pagination.hidden = data.totalPages <= 1;
+                document.getElementById('paginationInfo').textContent =
+                    `Página ${data.page} de ${data.totalPages} · ${data.totalRecords} productos`;
+                document.getElementById('previousPage').disabled = data.page <= 1;
+                document.getElementById('nextPage').disabled = data.page >= data.totalPages;
             } catch (error) {
                 document.getElementById('productsList').textContent = error.message;
             }
+        }
+
+        function changePage(direction) {
+            loadProducts(currentPage + direction);
         }
 
         async function saveProduct() {
@@ -123,7 +150,7 @@
 
                 document.getElementById('message').textContent = 'Producto guardado correctamente.';
                 clearForm();
-                loadProducts();
+                loadProducts(currentPage);
             } catch (error) {
                 document.getElementById('message').textContent = error.message;
             }
@@ -144,7 +171,7 @@
 
             try {
                 await apiRequest(`/api/products/${id}`, { method: 'DELETE' });
-                loadProducts();
+                loadProducts(currentPage);
             } catch (error) {
                 alert(error.message);
             }
