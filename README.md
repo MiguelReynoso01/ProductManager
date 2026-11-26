@@ -21,6 +21,9 @@ Sistema web de gestión de productos e inventario desarrollado con Node.js, Expr
 - Express
 - MongoDB Atlas
 - Mongoose
+- React
+- React Router
+- Vite
 - JSON Web Token (JWT)
 - bcryptjs
 - Jest
@@ -51,6 +54,14 @@ ProductManager/
 │   ├── login.html
 │   ├── products.html
 │   └── styles.css
+├── frontend/
+│   ├── src/
+│   │   ├── api/
+│   │   ├── auth/
+│   │   ├── components/
+│   │   └── pages/
+│   ├── .env.example
+│   └── vite.config.mjs
 ├── tests/
 │   ├── auth.test.js
 │   └── product.test.js
@@ -68,6 +79,7 @@ ProductManager/
 
 - Node.js instalado.
 - npm.
+- Node.js 22.12+ (recomendado para Vite 8).
 - Una base de datos MongoDB.
 - Variables de entorno configuradas.
 
@@ -114,21 +126,37 @@ db.users.updateOne(
 
 Confirme que `matchedCount` sea `1` y limite el acceso a la base de datos a operadores confiables. El rol se consulta desde MongoDB en cada solicitud autenticada, por lo que un cambio de rol tiene efecto en las solicitudes siguientes.
 
-## 6. Ejecución
+## 6. Desarrollo local
 
-Iniciar el servidor:
+El backend Express y el frontend React/Vite se ejecutan como procesos separados. Configure primero `.env` en la raíz y copie `frontend/.env.example` a `frontend/.env.local` si necesita cambiar el proxy o la URL de API.
+
+Terminal 1, backend (con MongoDB disponible):
 
 ```bash
-npm start
+npm run dev
 ```
 
-Abrir en el navegador:
+Terminal 2, frontend:
 
-```text
-http://localhost:3000/login.html
+```bash
+npm run dev:frontend
 ```
 
-## 7. Pruebas automatizadas
+Abra `http://localhost:5173/login`. Vite reenvía `/api` a `http://localhost:3000`; `VITE_API_URL` permite definir una URL absoluta al ejecutar el frontend en otro host. En ese caso, configure `CORS_ORIGINS` en el backend para el origen del frontend.
+
+Para comprobar la compilación de producción del frontend:
+
+```bash
+npm run build:frontend
+```
+
+El build queda en `frontend/dist`. El despliegue actual de Render no se cambia en esta fase: Express continúa sirviendo el frontend legado desde `public/`; integrar el build React en producción queda para una fase posterior.
+
+## 7. Ejecución del backend
+
+Para iniciar solo el backend, utilice `npm start` o `npm run dev`.
+
+## 8. Pruebas automatizadas
 
 Ejecutar las pruebas:
 
@@ -138,7 +166,7 @@ npm test
 
 El proyecto cuenta con pruebas para validar el registro e inicio de sesión, así como operaciones de productos y protección de rutas.
 
-## 8. API REST
+## 9. API REST
 
 ### Autenticación
 
@@ -169,7 +197,7 @@ Ejemplo: `/api/products?name=laptop&minPrice=100&maxPrice=900&minStock=1&page=2&
 
 La respuesta incluye `results`, `page`, `limit`, `totalRecords` y `totalPages`. Los usuarios solo consultan resultados propios; los administradores consultan todos. Los mismos filtros y la paginación se aplican respetando ese alcance.
 
-## 9. Integración continua
+## 10. Integración continua
 
 El repositorio utiliza GitHub Actions para ejecutar el flujo de integración continua. Este proceso permite comprobar el proyecto mediante pruebas automatizadas cuando se realizan cambios en el repositorio.
 
@@ -179,7 +207,7 @@ Archivo de configuración:
 .github/workflows/ci.yml
 ```
 
-## 10. Despliegue
+## 11. Despliegue
 
 La aplicación se encuentra desplegada en Render y utiliza MongoDB Atlas como servicio de base de datos.
 
@@ -191,7 +219,7 @@ https://productmanager-kjsv.onrender.com/login.html
 
 https://github.com/MiguelReynoso01/ProductManager
 
-## 11. Seguridad
+## 12. Seguridad
 
 - Las contraseñas se almacenan utilizando hashing con bcrypt.
 - La autenticación utiliza tokens JWT.
@@ -199,6 +227,6 @@ https://github.com/MiguelReynoso01/ProductManager
 - Cada usuario solamente puede administrar sus propios productos.
 - Las credenciales y variables sensibles se mantienen fuera del repositorio mediante `.env` y `.gitignore`.
 
-## 12. Autor
+## 13. Autor
 
 Proyecto académico desarrollado como parte de la actividad de Desarrollo Full Stack.

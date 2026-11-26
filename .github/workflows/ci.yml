@@ -27,3 +27,6 @@ jobs:
         run: npm test
         env:
           JWT_SECRET: clave_para_pruebas_automatizadas
+
+      - name: Compilar frontend React
+        run: npm run build:frontend
